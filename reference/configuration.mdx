@@ -1,0 +1,131 @@
+---
+title: "Configure FHIRQueryValidator"
+description: "FHIRQueryValidator constructor options: strict mode, custom resource types, custom search parameters, and FHIR version targeting explained with Python examples."
+---
+
+`FHIRQueryValidator` can be configured at instantiation time to control validation strictness, target a specific FHIR version, and extend the built-in resource registry with custom resource types and search parameters.
+
+## Default configuration
+
+With no arguments, the validator targets FHIR R4 and runs in strict mode — any unknown parameter name is treated as an error:
+
+```python
+from fhir_query_validator import FHIRQueryValidator
+
+validator = FHIRQueryValidator()
+# Equivalent to:
+validator = FHIRQueryValidator(fhir_version="R4", strict=True)
+```
+
+## Constructor parameters
+
+<ParamField path="fhir_version" type="string" default='"R4"'>
+  The FHIR version to validate against. Currently `"R4"` is supported. Set this explicitly if you need version-specific validation behavior.
+</ParamField>
+
+<ParamField path="strict" type="bool" default="True">
+  When `True`, unknown search parameters are reported as errors and `result.is_valid` is `False`. When `False`, unknown parameters produce warnings instead, and the query is still considered valid. Use `False` during development or when working with FHIR server extensions.
+</ParamField>
+
+<ParamField path="custom_resources" type="dict" default="None">
+  A dictionary of custom resource type definitions to add to the validator's registry. Useful when working with FHIR profiles, implementation guides, or proprietary extensions. Keys are resource type names; values are lists of valid search parameter names.
+</ParamField>
+
+<ParamField path="custom_parameters" type="dict" default="None">
+  A dictionary of additional search parameters to add to existing resource types. Keys are resource type names; values are lists of additional parameter names to allow.
+</ParamField>
+
+## Strict mode vs. non-strict mode
+
+In strict mode (the default), unknown parameters are errors:
+
+```python
+validator = FHIRQueryValidator(strict=True)
+result = validator.validate_query("Patient?unknownParam=value")
+print(result.is_valid)   # False
+print(result.errors)     # ["Unknown search parameter 'unknownParam' for resource 'Patient'"]
+print(result.warnings)   # []
+```
+
+In non-strict mode, unknown parameters produce warnings but the query is still considered valid:
+
+```python
+validator = FHIRQueryValidator(strict=False)
+result = validator.validate_query("Patient?unknownParam=value")
+print(result.is_valid)   # True
+print(result.errors)     # []
+print(result.warnings)   # ["Unknown search parameter 'unknownParam' for resource 'Patient'"]
+```
+
+<Tip>
+  Use non-strict mode during development or integration testing against FHIR servers that support custom search parameters. Switch to strict mode in production pipelines.
+</Tip>
+
+## Custom resource types
+
+If you work with FHIR implementation guides that define custom resource types (e.g., US Core profiles or custom extensions), add them via `custom_resources`:
+
+```python
+validator = FHIRQueryValidator(
+    custom_resources={
+        "CustomPatientProfile": [
+            "identifier",
+            "name",
+            "birthdate",
+            "custom-field",
+            "enrollment-date",
+        ]
+    }
+)
+
+result = validator.validate_query("CustomPatientProfile?custom-field=value")
+print(result.is_valid)  # True
+```
+
+## Custom search parameters on existing resources
+
+To add custom search parameters to standard FHIR resources without replacing the built-in definitions, use `custom_parameters`:
+
+```python
+validator = FHIRQueryValidator(
+    custom_parameters={
+        "Patient": ["preferred-language", "cohort-id", "study-arm"],
+        "Observation": ["device-serial", "study-timepoint"],
+    }
+)
+
+result = validator.validate_query("Patient?cohort-id=ABC123")
+print(result.is_valid)  # True
+```
+
+## Combining custom resources and parameters
+
+```python
+validator = FHIRQueryValidator(
+    strict=True,
+    custom_resources={
+        "ResearchSubject": ["identifier", "study", "status", "period", "individual"],
+    },
+    custom_parameters={
+        "Patient": ["research-id", "trial-arm"],
+    }
+)
+```
+
+## Creating multiple validator instances
+
+You can maintain separate validator instances for different contexts — for example, one strict validator for production queries and one permissive validator for exploratory development:
+
+```python
+from fhir_query_validator import FHIRQueryValidator
+
+# Strict validator for production pipeline
+prod_validator = FHIRQueryValidator(strict=True)
+
+# Permissive validator for notebook exploration
+dev_validator = FHIRQueryValidator(strict=False)
+```
+
+<Note>
+  Validator instances are stateless with respect to individual queries — you can safely reuse the same instance across many `validate_query()` and `validate_batch()` calls. Creating a new instance resets all custom configuration.
+</Note>

@@ -1,81 +1,145 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
-icon: 'rocket'
+title: "Get started with FHIR Query Validator"
+description: "Learn how to validate your first FHIR R4 query string using FHIR Query Validator in under 5 minutes with a working Python example."
 ---
 
-## Get started in three steps
+This guide walks you through installing FHIR Query Validator and running your first query validation. By the end, you'll have a working Python script that validates FHIR search query strings and reports any errors.
 
-Get your documentation site running locally and make your first customization.
+## Prerequisites
 
-### Step 1: Set up your local environment
+- Python 3.8 or later
+- pip package manager
+- Basic familiarity with FHIR search syntax (see [FHIR Overview](/concepts/fhir-overview) if you're new to FHIR)
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+## Step 1: Install
 
-### Step 2: Deploy your changes
+Install FHIR Query Validator using pip:
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+```bash
+pip install fhir-query-validator
+```
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+Verify the installation:
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+```bash
+python -c "from fhir_query_validator import FHIRQueryValidator; print('Installation successful')"
+```
 
-### Step 3: Go live
+## Step 2: Validate a query
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+Create a Python script to validate a FHIR search query:
+
+```python quickstart.py
+from fhir_query_validator import FHIRQueryValidator
+
+# Create a validator instance
+validator = FHIRQueryValidator()
+
+# Validate a Patient search query
+result = validator.validate_query("Patient?family=Smith&birthdate=1990-01-01")
+
+if result.is_valid:
+    print("Query is valid")
+else:
+    print(f"Query has {len(result.errors)} error(s):")
+    for error in result.errors:
+        print(f"  - {error}")
+```
+
+Run the script:
+
+```bash
+python quickstart.py
+```
+
+Expected output:
+
+```
+Query is valid
+```
+
+## Step 3: Catch a validation error
+
+Now try a query with an invalid search parameter to see how errors are reported:
+
+```python error_example.py
+from fhir_query_validator import FHIRQueryValidator
+
+validator = FHIRQueryValidator()
+
+# This query uses 'lastname' which is not a valid FHIR search parameter
+# The correct parameter is 'family'
+result = validator.validate_query("Patient?lastname=Smith")
+
+if result.is_valid:
+    print("Query is valid")
+else:
+    print(f"Errors found:")
+    for error in result.errors:
+        print(f"  - {error}")
+
+    if result.warnings:
+        print(f"Warnings:")
+        for warning in result.warnings:
+            print(f"  - {warning}")
+```
+
+Expected output:
+
+```
+Errors found:
+  - Unknown search parameter 'lastname' for resource type 'Patient'. Did you mean 'family'?
+```
+
+## Step 4: Validate multiple queries
+
+Use `validate_batch` to check a list of queries at once:
+
+```python batch_example.py
+from fhir_query_validator import FHIRQueryValidator
+
+validator = FHIRQueryValidator()
+
+queries = [
+    "Patient?family=Smith&birthdate=1990-01-01",
+    "Observation?code=8867-4&patient=Patient/123",
+    "Encounter?status=invalid-status",
+    "UnknownResource?id=1",
+]
+
+results = validator.validate_batch(queries)
+
+for query, result in zip(queries, results):
+    status = "VALID" if result.is_valid else "INVALID"
+    print(f"[{status}] {query}")
+    for error in result.errors:
+        print(f"         Error: {error}")
+```
+
+Expected output:
+
+```
+[VALID]   Patient?family=Smith&birthdate=1990-01-01
+[VALID]   Observation?code=8867-4&patient=Patient/123
+[INVALID] Encounter?status=invalid-status
+          Error: Invalid value 'invalid-status' for parameter 'status'. Valid values: planned, arrived, triaged, in-progress, onleave, finished, cancelled
+[INVALID] UnknownResource?id=1
+          Error: Unknown FHIR resource type 'UnknownResource'
+```
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Basic validation guide" icon="shield-check" href="/guides/basic-validation">
+    Learn more about working with ValidationResult objects and integrating validation into your code.
+  </Card>
+  <Card title="Advanced queries" icon="code" href="/guides/advanced-queries">
+    Explore complex FHIR search patterns including chained parameters and modifiers.
+  </Card>
+  <Card title="Error handling" icon="circle-exclamation" href="/guides/error-handling">
+    Handle validation errors and warnings programmatically in your application.
+  </Card>
+  <Card title="Supported resources" icon="list" href="/reference/supported-resources">
+    See the full list of FHIR R4 resource types and search parameters that are validated.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

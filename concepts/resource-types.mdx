@@ -1,0 +1,213 @@
+---
+title: "FHIR resource types and search parameters"
+description: "FHIR R4 resource types define which search parameters are valid. Learn how the validator uses these definitions to catch parameter errors in your queries."
+---
+
+Every FHIR query begins with a resource type — the noun that tells the server what kind of data you want. Resource types are not just naming conventions; they are formal definitions in the FHIR R4 specification that enumerate exactly which search parameters are valid for each type. FHIR Query Validator uses these definitions as the source of truth: if a parameter is not defined for the resource type in your query, the validator reports an error. Understanding how resource types work — and why they differ — helps you write queries that pass validation on the first attempt.
+
+## What FHIR resource types are
+
+A FHIR resource type is a structured data object with a defined schema, a set of valid search parameters, and a role in the clinical or administrative domain. The FHIR R4 specification defines over 140 resource types, ranging from foundational clinical types like `Patient` and `Observation` to administrative types like `Organization` and infrastructure types like `CapabilityStatement`.
+
+Each resource type has:
+
+- A fixed set of **search parameters** (e.g., `family`, `birthdate` for `Patient`)
+- A **search parameter type** for each parameter (string, date, token, reference, quantity, or URI), which determines valid value formats
+- An optional set of **allowed modifiers** per parameter
+- A set of **allowed prefixes** for date and quantity parameters
+
+When the resource type changes, the set of valid parameters changes entirely. `family` is valid for `Patient` but not for `Observation`. `code` is valid for `Observation` but not for `Patient`. This is why the resource type is the first thing FHIR Query Validator checks.
+
+## Categories of FHIR resource types
+
+FHIR resource types fall into three broad categories. The distinction matters for understanding which types appear in typical healthcare data pipelines and which search parameters each category tends to define.
+
+<Tabs>
+  <Tab title="Clinical resources">
+    Clinical resources represent patient health data — the core content of a medical record. These are the most commonly queried resource types in healthcare applications.
+
+    | Resource type | Description |
+    |---------------|-------------|
+    | `Patient` | Demographics, identifiers, and contact information for a person receiving care |
+    | `Observation` | Measurements and simple assertions (vital signs, lab results, survey answers) |
+    | `Condition` | Clinical conditions, diagnoses, and problems recorded for a patient |
+    | `MedicationRequest` | Prescriptions and medication orders for a patient |
+    | `Procedure` | Actions performed on or for a patient (surgeries, therapies, other interventions) |
+    | `AllergyIntolerance` | Recorded allergies and adverse reaction risks |
+    | `DiagnosticReport` | Reports from diagnostic services, including lab panels and imaging |
+    | `Immunization` | Administration of a vaccine or other immunizing agent |
+    | `CarePlan` | Descriptions of planned activities for a patient, often multi-disciplinary |
+  </Tab>
+
+  <Tab title="Administrative resources">
+    Administrative resources support the organizational structure of healthcare delivery. They represent the people, places, and roles involved in providing care, rather than the clinical events themselves.
+
+    | Resource type | Description |
+    |---------------|-------------|
+    | `Encounter` | An interaction between a patient and a healthcare provider |
+    | `Organization` | A formally or informally recognized group of people (hospital, clinic, department) |
+    | `Practitioner` | A person with a formal responsibility for care delivery |
+    | `PractitionerRole` | The role a practitioner plays within an organization |
+    | `Location` | A physical place where services are provided |
+    | `Appointment` | A booking of a healthcare event among patients and providers |
+    | `Coverage` | Insurance or payment arrangement for a patient |
+    | `Claim` | A request for reimbursement for healthcare products or services |
+  </Tab>
+
+  <Tab title="Infrastructure resources">
+    Infrastructure resources describe the FHIR server itself, its capabilities, and the structural foundations needed to operate a FHIR exchange. These are less commonly queried in application code but are essential for interoperability.
+
+    | Resource type | Description |
+    |---------------|-------------|
+    | `CapabilityStatement` | Describes what a FHIR server supports |
+    | `StructureDefinition` | Defines the structure and content rules for a resource or data type |
+    | `ValueSet` | A set of codes drawn from code systems, used to constrain coded values |
+    | `CodeSystem` | A set of codes and their meanings (e.g., LOINC, SNOMED CT) |
+    | `OperationDefinition` | Defines a FHIR operation (beyond standard CRUD) |
+    | `Bundle` | A container for a collection of FHIR resources |
+  </Tab>
+</Tabs>
+
+## How resource types affect search parameter validity
+
+The FHIR R4 specification defines search parameters per resource type. FHIR Query Validator loads these definitions to determine which parameters are valid in a query.
+
+```python resource_type_check.py
+from fhir_query_validator import FHIRQueryValidator
+
+validator = FHIRQueryValidator()
+
+# 'family' is defined for Patient — valid
+result = validator.validate_query("Patient?family=Smith")
+print(result.is_valid)  # True
+
+# 'family' is not defined for Observation — error
+result = validator.validate_query("Observation?family=Smith")
+print(result.is_valid)   # False
+print(result.errors)     # ["Unknown search parameter 'family' for resource type 'Observation'"]
+
+# 'code' is defined for Observation — valid
+result = validator.validate_query("Observation?code=8867-4")
+print(result.is_valid)  # True
+```
+
+<Info>
+Some search parameters are defined across all resource types. The `_id`, `_lastUpdated`, `_tag`, `_profile`, and `_security` control parameters are universal. `_count`, `_sort`, `_include`, and `_revinclude` are also broadly available. FHIR Query Validator recognizes these as valid for any resource type.
+</Info>
+
+## Checking supported resource types at runtime
+
+You can inspect which resource types the validator knows about using the `supported_resources` attribute. This returns a list of resource type name strings.
+
+```python check_supported.py
+from fhir_query_validator import FHIRQueryValidator
+
+validator = FHIRQueryValidator()
+
+# List all supported resource types
+print(validator.supported_resources)
+# ['Account', 'ActivityDefinition', 'AdverseEvent', 'AllergyIntolerance',
+#  'Appointment', 'Binary', 'Bundle', 'CarePlan', 'Claim', 'Condition',
+#  'Coverage', 'DiagnosticReport', 'Encounter', 'Goal', 'Immunization',
+#  'Location', 'Medication', 'MedicationRequest', 'Observation',
+#  'Organization', 'Patient', 'Practitioner', 'Procedure', ...]
+
+# Check if a specific resource type is supported before querying
+resource = "MolecularSequence"
+if resource in validator.supported_resources:
+    print(f"{resource} is supported")
+else:
+    print(f"{resource} is not supported — query will fail validation")
+```
+
+<Tip>
+Use `supported_resources` to validate user-supplied resource type names in your application before constructing a query string. This avoids an unnecessary round-trip through the full validation pipeline when the resource type itself is the only unknown.
+</Tip>
+
+## Checking supported search parameters at runtime
+
+The `supported_search_parameters` attribute returns a dictionary mapping each resource type name to its list of valid search parameter names.
+
+```python check_params.py
+from fhir_query_validator import FHIRQueryValidator
+
+validator = FHIRQueryValidator()
+
+# Get all search parameters for Patient
+patient_params = validator.supported_search_parameters.get("Patient", [])
+print(patient_params)
+# ['_id', '_lastUpdated', 'active', 'address', 'address-city',
+#  'address-country', 'address-postalcode', 'address-state', 'address-use',
+#  'birthdate', 'death-date', 'deceased', 'email', 'family', 'gender',
+#  'general-practitioner', 'given', 'identifier', 'language', 'link',
+#  'name', 'organization', 'phone', 'phonetic', 'telecom', ...]
+
+# Check whether a specific parameter is valid for a resource type
+param = "birthdate"
+if param in validator.supported_search_parameters.get("Patient", []):
+    print(f"'{param}' is a valid search parameter for Patient")
+```
+
+## Key resource types and their search parameters
+
+The following table covers the FHIR resource types most commonly used in clinical and analytics applications. Each row lists the most frequently used search parameters.
+
+| Resource type | Category | Key search parameters |
+|---------------|----------|-----------------------|
+| `Patient` | Clinical | `family`, `given`, `birthdate`, `gender`, `identifier`, `address-city`, `address-postalcode`, `deceased`, `general-practitioner`, `organization` |
+| `Observation` | Clinical | `code`, `patient`, `subject`, `category`, `date`, `status`, `value-quantity`, `component-code`, `performer` |
+| `Condition` | Clinical | `patient`, `subject`, `code`, `clinical-status`, `verification-status`, `category`, `onset-date`, `recorded-date`, `severity` |
+| `MedicationRequest` | Clinical | `patient`, `subject`, `medication`, `status`, `intent`, `authoredon`, `requester`, `category`, `encounter` |
+| `Encounter` | Administrative | `patient`, `subject`, `status`, `type`, `class`, `date`, `participant`, `practitioner`, `location`, `reason-code` |
+| `DiagnosticReport` | Clinical | `patient`, `subject`, `code`, `category`, `status`, `date`, `issued`, `performer`, `result`, `encounter` |
+| `Procedure` | Clinical | `patient`, `subject`, `code`, `status`, `date`, `performer`, `encounter`, `reason-code`, `category` |
+| `AllergyIntolerance` | Clinical | `patient`, `code`, `clinical-status`, `verification-status`, `type`, `category`, `criticality`, `onset`, `recorder` |
+| `Immunization` | Clinical | `patient`, `status`, `vaccine-code`, `date`, `lot-number`, `performer`, `reaction`, `location` |
+| `Organization` | Administrative | `name`, `identifier`, `type`, `address`, `address-city`, `address-state`, `partof`, `active`, `endpoint` |
+| `Practitioner` | Administrative | `name`, `family`, `given`, `identifier`, `gender`, `address`, `address-city`, `active`, `telecom` |
+| `Location` | Administrative | `name`, `identifier`, `type`, `address`, `address-city`, `address-state`, `operational-status`, `organization`, `partof` |
+
+<Warning>
+This table shows commonly used parameters, not the complete list. The FHIR R4 specification defines additional search parameters for each resource type. Use `supported_search_parameters` to get the authoritative list from the validator, or consult the [supported resources reference](/reference/supported-resources) for the full enumeration.
+</Warning>
+
+## Resource type names are case-sensitive
+
+FHIR resource type names always use PascalCase. The validator checks case exactly.
+
+<AccordionGroup>
+  <Accordion title="Common capitalization mistakes">
+    ```python capitalization.py
+    from fhir_query_validator import FHIRQueryValidator
+
+    validator = FHIRQueryValidator()
+
+    # These all fail — wrong capitalization
+    cases = [
+        "patient?family=Smith",           # all lowercase
+        "PATIENT?family=Smith",           # all uppercase
+        "medication_request?patient=1",   # underscore instead of PascalCase
+        "medicationrequest?patient=1",    # no capitalization
+    ]
+
+    for query in cases:
+        result = validator.validate_query(query)
+        print(f"{query!r}: {result.errors[0] if result.errors else 'valid'}")
+
+    # Correct capitalization
+    result = validator.validate_query("MedicationRequest?patient=Patient/123")
+    print(result.is_valid)  # True
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Supported resources reference" icon="list" href="/reference/supported-resources">
+    The full list of FHIR R4 resource types and their complete search parameter sets supported by the validator.
+  </Card>
+  <Card title="FHIR for developers" icon="book" href="/concepts/fhir-overview">
+    A broader introduction to FHIR, the REST API model, and FHIR search query anatomy.
+  </Card>
+</CardGroup>

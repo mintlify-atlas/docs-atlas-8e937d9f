@@ -1,0 +1,142 @@
+---
+title: "Install FHIR Query Validator"
+description: "Install FHIR Query Validator in your Python environment using pip. Covers requirements, virtual environment setup, and verifying your installation."
+---
+
+FHIR Query Validator is a Python package distributed via PyPI. This page covers installation requirements, recommended setup using virtual environments, and how to verify your installation is working correctly.
+
+## Requirements
+
+- **Python**: 3.8 or later
+- **pip**: 21.0 or later (comes with Python 3.8+)
+- **Operating system**: Linux, macOS, or Windows
+
+## Install with pip
+
+The recommended way to install FHIR Query Validator is with pip:
+
+```bash
+pip install fhir-query-validator
+```
+
+To install a specific version:
+
+```bash
+pip install fhir-query-validator==1.0.0
+```
+
+To upgrade to the latest version:
+
+```bash
+pip install --upgrade fhir-query-validator
+```
+
+## Virtual environment setup (recommended)
+
+Using a virtual environment keeps your project dependencies isolated. This is especially important in data science and healthcare environments where dependency conflicts can be subtle.
+
+<Steps>
+  <Step title="Create a virtual environment">
+    ```bash
+    python -m venv fhir-env
+    ```
+  </Step>
+  <Step title="Activate the environment">
+    <Tabs>
+      <Tab title="Linux / macOS">
+        ```bash
+        source fhir-env/bin/activate
+        ```
+      </Tab>
+      <Tab title="Windows (Command Prompt)">
+        ```bat
+        fhir-env\Scripts\activate.bat
+        ```
+      </Tab>
+      <Tab title="Windows (PowerShell)">
+        ```powershell
+        fhir-env\Scripts\Activate.ps1
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="Install FHIR Query Validator">
+    ```bash
+    pip install fhir-query-validator
+    ```
+  </Step>
+</Steps>
+
+## Install in a Jupyter notebook
+
+If you're using FHIR Query Validator in a Jupyter notebook, install the package from within the notebook to ensure it's available in the correct kernel:
+
+```python Jupyter cell
+import sys
+!{sys.executable} -m pip install fhir-query-validator
+```
+
+Then import and use normally:
+
+```python Jupyter cell
+from fhir_query_validator import FHIRQueryValidator
+
+validator = FHIRQueryValidator()
+result = validator.validate_query("Patient?family=Smith")
+print(result.is_valid)
+```
+
+## Verify your installation
+
+After installation, verify the package is available:
+
+```bash
+python -c "from fhir_query_validator import FHIRQueryValidator; print('Installation successful')"
+```
+
+You should see:
+
+```
+Installation successful
+```
+
+To check the installed version:
+
+```bash
+pip show fhir-query-validator
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="ModuleNotFoundError: No module named 'fhir_query_validator'">
+    This usually means the package was installed in a different Python environment than the one you're running. Check which Python is active:
+
+    ```bash
+    which python  # Linux/macOS
+    where python  # Windows
+    ```
+
+    Make sure you've activated your virtual environment before running your script, and that pip installed into the correct environment.
+  </Accordion>
+  <Accordion title="Permission denied when running pip install">
+    Avoid using `sudo pip install` as this modifies your system Python. Instead, use a virtual environment (recommended) or install with the `--user` flag:
+
+    ```bash
+    pip install --user fhir-query-validator
+    ```
+  </Accordion>
+  <Accordion title="pip install fails with dependency conflicts">
+    Try installing in a fresh virtual environment to avoid conflicts with other packages. If you need FHIR Query Validator alongside specific library versions, check the package's dependency requirements with:
+
+    ```bash
+    pip show fhir-query-validator
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<Card title="Quickstart" icon="rocket" href="/quickstart">
+  Validate your first FHIR query with a step-by-step working example.
+</Card>

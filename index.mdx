@@ -1,133 +1,73 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
-icon: 'star'
+title: "FHIR Query Validator: catch bad queries before they hit"
+description: "FHIR Query Validator checks FHIR R4 query strings before they reach your server — catching invalid resource types, unknown parameters, and malformed values."
 ---
 
-## Setting up
+FHIR Query Validator is a Python tool that validates FHIR REST API queries against the HL7 FHIR R4 specification. Whether you're building a healthcare application, running analytics on FHIR data, or exploring FHIR search capabilities in a Jupyter notebook, this tool helps you catch query errors early — before they cause silent failures or unexpected results in production.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Validate your first FHIR query in under 5 minutes with a working Python example.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Install FHIR Query Validator and set up your Python environment.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Core Concepts" icon="book" href="/concepts/fhir-overview">
+    Understand FHIR resources, search parameters, and how validation works.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Usage Guide" icon="code" href="/guides/basic-validation">
+    Learn to validate single queries, batch queries, and handle validation results.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What it validates
 
-Everything you need to create world-class documentation.
+FHIR Query Validator checks your queries against the HL7 FHIR R4 specification, covering the most common sources of query errors:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
+<CardGroup cols={2}>
+  <Card title="Resource types" icon="database" href="/concepts/resource-types">
+    Verify that resource types like `Patient`, `Observation`, and `Encounter` are spelled correctly and supported.
   </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
+  <Card title="Search parameters" icon="magnifying-glass" href="/concepts/query-validation">
+    Validate that search parameters match the FHIR spec for each resource type.
   </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
+  <Card title="Query syntax" icon="terminal" href="/guides/basic-validation">
+    Catch malformed query strings, missing required fields, and invalid value formats.
   </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
+  <Card title="Error reporting" icon="circle-exclamation" href="/guides/error-handling">
+    Get detailed, actionable error messages that tell you exactly what's wrong and how to fix it.
   </Card>
-</Columns>
+</CardGroup>
 
-## Make your content agent ready
+## Get started
 
-Make your docs work for humans and AI agents alike.
+<Steps>
+  <Step title="Install the package">
+    Install FHIR Query Validator using pip:
+    ```bash
+    pip install fhir-query-validator
+    ```
+  </Step>
+  <Step title="Validate your first query">
+    Import the validator and check a FHIR query string:
+    ```python
+    from fhir_query_validator import FHIRQueryValidator
 
-<Columns cols={2}>
-  <Card
-    title="Prompt component"
-    icon="robot"
-    href="/agent-ready/prompt"
-  >
-    Embed shareable AI prompts readers can copy or open in Cursor.
-  </Card>
-  <Card
-    title="Visibility"
-    icon="eye"
-    href="/agent-ready/visibility"
-  >
-    Show different content to humans and agents reading your docs.
-  </Card>
-  <Card
-    title="Contextual menu"
-    icon="bolt"
-    href="/agent-ready/contextual"
-  >
-    Give readers one-click access to Claude, ChatGPT, Cursor, and more.
-  </Card>
-  <Card
-    title="AI coding tools"
-    icon="wand-magic-sparkles"
-    href="/ai-tools/claude-code"
-  >
-    Set up Claude Code, Cursor, or Windsurf with Mintlify's skill.
-  </Card>
-</Columns>
+    validator = FHIRQueryValidator()
+    result = validator.validate_query("Patient?family=Smith&birthdate=1990-01-01")
 
-## Need inspiration?
+    if result.is_valid:
+        print("Query is valid")
+    else:
+        for error in result.errors:
+            print(f"Error: {error}")
+    ```
+  </Step>
+  <Step title="Explore advanced features">
+    Use batch validation, custom configuration, and detailed error inspection to integrate the validator into your workflow. See the [Usage Guide](/guides/basic-validation) for more.
+  </Step>
+</Steps>
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Note>
+  FHIR Query Validator targets the HL7 FHIR R4 specification. See the [supported resources reference](/reference/supported-resources) for the full list of validated resource types and search parameters.
+</Note>

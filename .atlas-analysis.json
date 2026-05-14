@@ -1,0 +1,52 @@
+{
+  "projectType": "general",
+  "projectName": "FHIR Query Validator",
+  "projectDescription": "A Python-based tool for validating FHIR (Fast Healthcare Interoperability Resources) queries to ensure compliance with HL7 FHIR standards.",
+  "theme": "luma",
+  "primaryColor": "#0066CC",
+  "lightColor": "#3399FF",
+  "darkColor": "#004499",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "quickstart", "installation"]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": ["concepts/fhir-overview", "concepts/query-validation", "concepts/resource-types"]
+          },
+          {
+            "group": "Usage Guide",
+            "pages": ["guides/basic-validation", "guides/advanced-queries", "guides/error-handling"]
+          },
+          {
+            "group": "Reference",
+            "pages": ["reference/supported-resources", "reference/validation-rules", "reference/configuration"]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "FHIR query syntax validation against HL7 FHIR R4 specifications",
+    "Support for common FHIR resource types (Patient, Observation, Encounter, etc.)",
+    "Detailed validation error reporting with actionable messages",
+    "Search parameter validation for FHIR REST API queries",
+    "Jupyter notebook integration for interactive validation workflows",
+    "Batch query validation for large sets of FHIR queries"
+  ],
+  "publicApiSurface": [
+    "validate_query(query: str) -> ValidationResult",
+    "validate_batch(queries: list) -> list[ValidationResult]",
+    "FHIRQueryValidator class",
+    "ValidationResult.is_valid",
+    "ValidationResult.errors",
+    "ValidationResult.warnings",
+    "supported_resources list",
+    "supported_search_parameters dict"
+  ]
+}

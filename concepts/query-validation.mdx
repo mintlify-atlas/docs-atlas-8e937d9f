@@ -1,0 +1,343 @@
+---
+title: "How query validation works in FHIR Query Validator"
+description: "Learn how FHIR Query Validator's four-stage pipeline validates FHIR queries, what triggers errors vs. warnings, and how to work with ValidationResult objects."
+---
+
+When you call `validate_query()` or `validate_batch()`, FHIR Query Validator does more than check syntax — it runs the query string through a multi-stage pipeline that verifies each structural component against the FHIR R4 specification. Understanding this pipeline helps you interpret validation results accurately, distinguish errors from warnings, and write queries that pass validation cleanly.
+
+## The validation pipeline
+
+FHIR Query Validator processes each query string through four sequential stages. A failure at any stage produces an error, and the pipeline continues to later stages to surface as many problems as possible in a single pass.
+
+<Steps>
+  <Step title="Parse the query string">
+    The validator splits the raw query string into its components: the resource type and the list of parameter-value pairs. Structural problems — such as malformed percent-encoding, missing resource types, or parameter names that contain illegal characters — are caught here before any FHIR-specific checks run.
+
+    ```python parse_stage.py
+    from fhir_query_validator import FHIRQueryValidator
+
+    validator = FHIRQueryValidator()
+
+    # Malformed query string — no resource type
+    result = validator.validate_query("?family=Smith")
+    print(result.errors)
+    # ["Query string must begin with a resource type"]
+    ```
+  </Step>
+
+  <Step title="Check the resource type">
+    Once the query is parsed, the validator checks whether the resource type is a known FHIR R4 resource. Resource names are case-sensitive — `patient` is not valid; `Patient` is. If the resource type is unknown, the validator records an error and continues checking the remaining parameters anyway, so you see the full picture of what's wrong.
+
+    ```python resource_stage.py
+    result = validator.validate_query("Patients?family=Smith")
+    print(result.errors)
+    # ["Unknown FHIR resource type 'Patients'. Did you mean 'Patient'?"]
+    ```
+  </Step>
+
+  <Step title="Check search parameters">
+    For each parameter in the query string, the validator verifies that the parameter is defined for the given resource type in the FHIR R4 specification. This includes checking the parameter name itself and any modifier (the `:exact` or `:missing` suffix). Control parameters starting with `_` are validated against the set of FHIR-defined control parameters.
+
+    ```python param_stage.py
+    result = validator.validate_query("Patient?lastname=Smith")
+    print(result.errors)
+    # ["Unknown search parameter 'lastname' for resource type 'Patient'. Did you mean 'family'?"]
+    ```
+  </Step>
+
+  <Step title="Check value formats">
+    With the parameter name confirmed as valid, the validator checks that the value is formatted correctly for the parameter's type. FHIR defines several value types — dates, tokens, references, quantities, URIs, and strings — each with its own format rules.
+
+    ```python value_stage.py
+    result = validator.validate_query("Patient?birthdate=yesterday")
+    print(result.errors)
+    # ["Invalid date value 'yesterday' for parameter 'birthdate'. Expected ISO 8601 date format (e.g., 2024-01-15)"]
+    ```
+  </Step>
+</Steps>
+
+## Errors vs. warnings
+
+`ValidationResult` separates problems into two categories with different meanings.
+
+<CardGroup cols={2}>
+  <Card title="Errors" icon="circle-x" color="#DC2626">
+    The query violates the FHIR specification. A FHIR server is likely to reject it outright or return unexpected results. You should fix errors before using the query in production.
+  </Card>
+  <Card title="Warnings" icon="triangle-alert" color="#D97706">
+    The query is technically valid but may behave unexpectedly. Warnings highlight patterns that are legal but commonly misused, overly broad, or likely to return more (or fewer) results than intended.
+  </Card>
+</CardGroup>
+
+### What triggers errors
+
+<AccordionGroup>
+  <Accordion title="Unknown resource type">
+    The resource type at the start of the query string is not a recognized FHIR R4 resource.
+
+    ```python
+    result = validator.validate_query("MedicalRecord?patient=Patient/123")
+    # Error: Unknown FHIR resource type 'MedicalRecord'
+    ```
+  </Accordion>
+
+  <Accordion title="Unknown search parameter">
+    The parameter name is not defined for the specified resource type in the FHIR R4 specification.
+
+    ```python
+    result = validator.validate_query("Observation?result-value=5.5")
+    # Error: Unknown search parameter 'result-value' for resource type 'Observation'
+    ```
+  </Accordion>
+
+  <Accordion title="Invalid modifier">
+    The modifier applied to a parameter is not valid for that parameter's type. For example, applying `:exact` to a date parameter is not supported.
+
+    ```python
+    result = validator.validate_query("Patient?birthdate:exact=1990-01-01")
+    # Error: Modifier ':exact' is not valid for parameter type 'date'
+    ```
+  </Accordion>
+
+  <Accordion title="Malformed parameter value">
+    The value provided does not match the expected format for the parameter type. This includes invalid dates, unsupported token formats, and malformed reference values.
+
+    ```python
+    result = validator.validate_query("Encounter?date=2024/01/15")
+    # Error: Invalid date value '2024/01/15'. Expected ISO 8601 format (YYYY-MM-DD)
+    ```
+  </Accordion>
+
+  <Accordion title="Invalid enumerated value">
+    Some FHIR parameters accept only a specific set of string values defined by the specification. Providing an unlisted value is an error.
+
+    ```python
+    result = validator.validate_query("Encounter?status=completed")
+    # Error: Invalid value 'completed' for parameter 'status'.
+    #        Valid values: planned, arrived, triaged, in-progress, onleave, finished, cancelled
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### What triggers warnings
+
+<AccordionGroup>
+  <Accordion title="No search parameters provided">
+    A query with only a resource type and no filter parameters is valid FHIR but returns all resources of that type. On large datasets this is typically unintentional.
+
+    ```python
+    result = validator.validate_query("Patient")
+    # Warning: Query has no search parameters. This will return all Patient resources.
+    #          Add search parameters to filter results.
+    ```
+  </Accordion>
+
+  <Accordion title="Deprecated search parameter">
+    The parameter is defined in FHIR R4 but has been marked as deprecated in favor of a newer alternative.
+
+    ```python
+    result = validator.validate_query("Patient?address=123 Main St")
+    # Warning: Parameter 'address' is deprecated. Consider using 'address-city',
+    #          'address-state', or 'address-postalcode' for more precise filtering.
+    ```
+  </Accordion>
+
+  <Accordion title="Very broad date range">
+    A date range spanning many decades is valid but may indicate an inadvertent omission of a boundary that would significantly restrict results.
+
+    ```python
+    result = validator.validate_query("Observation?date=ge1900-01-01")
+    # Warning: Date range starting in 1900 will match a very large number of resources.
+    #          Consider narrowing the date range.
+    ```
+  </Accordion>
+
+  <Accordion title="Chained parameter depth">
+    A chained parameter with many hops is valid FHIR but may not be supported by all servers and can be expensive to execute.
+
+    ```python
+    result = validator.validate_query("DiagnosticReport?result.subject.organization.name=Acme")
+    # Warning: Chained parameter depth of 3 may not be supported by all FHIR servers.
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## The ValidationResult object
+
+Every call to `validate_query()` returns a `ValidationResult` object. Every item in the list returned by `validate_batch()` is also a `ValidationResult`. The object has three attributes.
+
+```python result_structure.py
+from fhir_query_validator import FHIRQueryValidator
+
+validator = FHIRQueryValidator()
+result = validator.validate_query("Patient?family=Smith")
+
+# Boolean — True if the query has no errors (warnings are allowed)
+print(result.is_valid)     # True
+
+# List of strings — each string describes one error
+print(result.errors)       # []
+
+# List of strings — each string describes one warning
+print(result.warnings)     # []
+```
+
+<Note>
+`is_valid` is `True` when there are no errors. A query with warnings but no errors is considered valid — `is_valid` will be `True`. Warnings indicate potential issues but do not make a query invalid.
+</Note>
+
+### Working with results
+
+<Tabs>
+  <Tab title="Single query">
+    ```python single_query.py
+    from fhir_query_validator import FHIRQueryValidator
+
+    validator = FHIRQueryValidator()
+
+    result = validator.validate_query("Observation?code=8867-4&patient=Patient/123")
+
+    if result.is_valid:
+        if result.warnings:
+            print("Query is valid with warnings:")
+            for warning in result.warnings:
+                print(f"  [WARN] {warning}")
+        else:
+            print("Query is valid")
+    else:
+        print("Query is invalid:")
+        for error in result.errors:
+            print(f"  [ERROR] {error}")
+        for warning in result.warnings:
+            print(f"  [WARN]  {warning}")
+    ```
+  </Tab>
+
+  <Tab title="Batch validation">
+    ```python batch_validation.py
+    from fhir_query_validator import FHIRQueryValidator
+
+    validator = FHIRQueryValidator()
+
+    queries = [
+        "Patient?family=Smith&birthdate=1990-01-01",
+        "Observation?code=8867-4&patient=Patient/123",
+        "Encounter?status=invalid-status",
+        "UnknownResource?id=1",
+    ]
+
+    results = validator.validate_batch(queries)
+
+    valid = [q for q, r in zip(queries, results) if r.is_valid]
+    invalid = [q for q, r in zip(queries, results) if not r.is_valid]
+
+    print(f"{len(valid)} valid, {len(invalid)} invalid out of {len(queries)} queries")
+
+    for query, result in zip(queries, results):
+        if not result.is_valid:
+            print(f"\nFailed: {query}")
+            for error in result.errors:
+                print(f"  {error}")
+    ```
+  </Tab>
+
+  <Tab title="Assertions in tests">
+    ```python test_queries.py
+    import pytest
+    from fhir_query_validator import FHIRQueryValidator
+
+    validator = FHIRQueryValidator()
+
+    def test_patient_search_is_valid():
+        result = validator.validate_query("Patient?family=Smith&birthdate=1990-01-01")
+        assert result.is_valid, f"Expected valid query, got errors: {result.errors}"
+
+    def test_invalid_resource_type():
+        result = validator.validate_query("Patients?family=Smith")
+        assert not result.is_valid
+        assert any("Unknown FHIR resource type" in e for e in result.errors)
+
+    def test_no_warnings_on_specific_query():
+        result = validator.validate_query("Observation?code=8867-4&patient=Patient/123")
+        assert result.is_valid
+        assert result.warnings == []
+    ```
+  </Tab>
+</Tabs>
+
+## Common validation scenarios
+
+The following examples show query patterns you are likely to encounter and the validation feedback each produces.
+
+<AccordionGroup>
+  <Accordion title="Token value with code system">
+    Token parameters accept values in the format `system|code`. The pipe character separates the code system URI from the code value. Both parts are optional — you can search by code alone or system alone.
+
+    ```python
+    validator = FHIRQueryValidator()
+
+    # Search by LOINC code only
+    result = validator.validate_query("Observation?code=8867-4")
+    print(result.is_valid)  # True
+
+    # Search with full system|code token
+    result = validator.validate_query("Observation?code=http://loinc.org|8867-4")
+    print(result.is_valid)  # True
+
+    # Malformed token — double pipe
+    result = validator.validate_query("Observation?code=http://loinc.org||8867-4")
+    print(result.is_valid)  # False
+    print(result.errors)    # ["Malformed token value 'http://loinc.org||8867-4'"]
+    ```
+  </Accordion>
+
+  <Accordion title="Date range with dual parameters">
+    You can specify a date range by repeating the same parameter with different prefixes. Both instances must be valid.
+
+    ```python
+    result = validator.validate_query(
+        "Observation?date=ge2024-01-01&date=le2024-12-31"
+    )
+    print(result.is_valid)  # True
+
+    # One end of the range has an invalid date format
+    result = validator.validate_query(
+        "Observation?date=ge2024-01-01&date=le2024-13-01"
+    )
+    print(result.is_valid)  # False
+    print(result.errors)    # ["Invalid date value '2024-13-01': month 13 is out of range"]
+    ```
+  </Accordion>
+
+  <Accordion title="Reference parameter formats">
+    Reference parameters point to other FHIR resources. They accept a relative reference (`Patient/123`), an absolute URL, or a plain ID.
+
+    ```python
+    # Relative reference (preferred)
+    result = validator.validate_query("Observation?patient=Patient/123")
+    print(result.is_valid)  # True
+
+    # Absolute reference
+    result = validator.validate_query(
+        "Observation?patient=https://fhir.example.com/r4/Patient/123"
+    )
+    print(result.is_valid)  # True
+
+    # Plain ID (valid but may not work on all servers)
+    result = validator.validate_query("Observation?patient=123")
+    print(result.is_valid)   # True
+    print(result.warnings)   # ["Plain ID reference '123' for 'patient' may require a resource type prefix on some servers"]
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Basic validation guide" icon="book-open" href="/guides/basic-validation">
+    Step-by-step instructions for integrating validation into your Python application.
+  </Card>
+  <Card title="Validation rules reference" icon="list-check" href="/reference/validation-rules">
+    The complete list of error codes and warning codes produced by the validator.
+  </Card>
+</CardGroup>

@@ -1,0 +1,171 @@
+---
+title: "FHIR query validation rules reference"
+description: "Every rule FHIR Query Validator applies: resource type checks, parameter name validation, value formats by type, modifier compatibility, and special parameters."
+---
+
+FHIR Query Validator applies a set of structured validation rules to every query string. Understanding these rules helps you interpret error messages and write queries that pass validation. Rules are applied in order — a resource type error will prevent parameter validation from running.
+
+## Validation order
+
+<Steps>
+  <Step title="Parse the query string">
+    The query is split into resource type and parameter pairs. Malformed query strings (missing `?`, invalid encoding) are caught here.
+  </Step>
+  <Step title="Validate the resource type">
+    The resource type portion (before `?`) is checked against the list of known FHIR R4 resource types.
+  </Step>
+  <Step title="Validate search parameter names">
+    Each parameter name is checked against the list of valid search parameters for that resource type.
+  </Step>
+  <Step title="Validate parameter values and modifiers">
+    Each parameter value is checked for correct format based on its data type. Modifiers and comparison prefixes are also validated.
+  </Step>
+</Steps>
+
+## Resource type rules
+
+| Rule | Description | Error message |
+|---|---|---|
+| Must be a known FHIR R4 resource | The resource type must appear in the FHIR R4 specification | `Unknown FHIR resource type '{type}'` |
+| Case-sensitive | `patient` is not valid — use `Patient` | `Unknown FHIR resource type 'patient'. Did you mean 'Patient'?` |
+| No whitespace | Spaces in the resource type are not allowed | `Invalid resource type: contains whitespace` |
+
+## Search parameter rules
+
+| Rule | Description | Error message |
+|---|---|---|
+| Must exist for resource | A parameter must be defined for the queried resource type | `Unknown search parameter '{param}' for resource '{resource}'` |
+| Case-sensitive | Parameter names are lowercase by convention | `Unknown search parameter '{Param}'. Did you mean '{param}'?` |
+| Modifiers must be valid for type | Only applicable modifiers are allowed per parameter type | `Modifier ':{modifier}' is not valid for parameter type '{type}'` |
+
+## Value format rules by parameter type
+
+<AccordionGroup>
+  <Accordion title="String parameters">
+    String parameters accept free-text values. No specific format is required, but some modifiers alter behavior.
+
+    Valid modifiers: `:exact`, `:contains`, `:missing`
+
+    ```
+    Patient?name=Smith          # valid
+    Patient?name:exact=Smith    # valid — exact match
+    Patient?name:contains=mit   # valid — substring match
+    Patient?name:missing=true   # valid — patients with no name
+    ```
+  </Accordion>
+  <Accordion title="Token parameters">
+    Token parameters match coded values. They accept `system|code`, `code`, or `|code` formats.
+
+    Valid modifiers: `:not`, `:text`, `:above`, `:below`, `:in`, `:not-in`, `:missing`, `:of-type`
+
+    ```
+    Observation?code=8867-4               # code only
+    Observation?code=http://loinc.org|8867-4  # system|code
+    Observation?code:not=8867-4           # negation
+    Observation?code:text=heart rate      # match by display text
+    ```
+
+    Error: `Invalid token format '{value}'. Use 'code', 'system|code', or '|code'`
+  </Accordion>
+  <Accordion title="Date parameters">
+    Date parameters require ISO 8601 date or datetime format. Comparison prefixes are supported.
+
+    Valid prefixes: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `sa`, `eb`, `ap`
+
+    Valid formats: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `YYYY-MM-DDThh:mm:ss+zz:zz`
+
+    ```
+    Patient?birthdate=1990-01-15          # exact date
+    Patient?birthdate=ge1990-01-01        # on or after
+    Patient?birthdate=lt2000-12-31        # before
+    Observation?date=2023-06-01T00:00:00Z # datetime with timezone
+    ```
+
+    Error: `Invalid date format '{value}'. Use ISO 8601 format (YYYY-MM-DD or YYYY-MM-DDThh:mm:ss+zz:zz)`
+  </Accordion>
+  <Accordion title="Number parameters">
+    Number parameters accept integers or decimals. Comparison prefixes are supported.
+
+    Valid prefixes: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `sa`, `eb`, `ap`
+
+    ```
+    RiskAssessment?probability=0.8
+    RiskAssessment?probability=gt0.5
+    ```
+
+    Error: `Invalid number format '{value}'. Use a numeric value with optional prefix (eq, ne, lt, le, gt, ge)`
+  </Accordion>
+  <Accordion title="Quantity parameters">
+    Quantity parameters combine a number with optional unit system and code: `number|system|code`.
+
+    Valid prefixes: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `sa`, `eb`, `ap`
+
+    ```
+    Observation?value-quantity=8.6|http://unitsofmeasure.org|g/dL
+    Observation?value-quantity=gt5.0||mg
+    ```
+
+    Error: `Invalid quantity format '{value}'. Use 'number', 'number|system|code', or 'prefix+number'`
+  </Accordion>
+  <Accordion title="Reference parameters">
+    Reference parameters point to another FHIR resource. They accept a relative reference, absolute URL, or logical identifier.
+
+    Valid modifiers: `:type`, `:identifier`, `:missing`, `:above`, `:below`
+
+    ```
+    Observation?patient=Patient/123           # relative reference
+    Observation?patient=https://example.org/Patient/123  # absolute URL
+    Observation?subject:Patient=123           # typed reference
+    ```
+  </Accordion>
+  <Accordion title="URI parameters">
+    URI parameters match exact URIs. The `:above` and `:below` modifiers enable hierarchical matching.
+
+    ```
+    ValueSet?url=http://hl7.org/fhir/ValueSet/administrative-gender
+    ValueSet?url:below=http://hl7.org/fhir/
+    ```
+  </Accordion>
+  <Accordion title="Composite parameters">
+    Composite parameters combine two parameters using `$` as a separator.
+
+    ```
+    Observation?code-value-quantity=8867-4$gt60
+    ```
+
+    Error: `Invalid composite format '{value}'. Use 'param1$param2' syntax`
+  </Accordion>
+</AccordionGroup>
+
+## Modifier validity by parameter type
+
+| Modifier | String | Token | Date | Number | Quantity | Reference | URI |
+|---|---|---|---|---|---|---|---|
+| `:exact` | Yes | — | — | — | — | — | — |
+| `:contains` | Yes | — | — | — | — | — | — |
+| `:missing` | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `:not` | — | Yes | — | — | — | — | — |
+| `:text` | — | Yes | — | — | — | — | — |
+| `:above` | — | Yes | — | — | — | Yes | Yes |
+| `:below` | — | Yes | — | — | — | Yes | Yes |
+| `:in` | — | Yes | — | — | — | — | — |
+| `:not-in` | — | Yes | — | — | — | — | — |
+| `:identifier` | — | — | — | — | — | Yes | — |
+| `:type` | — | — | — | — | — | Yes | — |
+| `:of-type` | — | Yes | — | — | — | — | — |
+
+## Special parameter rules
+
+| Parameter | Valid values | Notes |
+|---|---|---|
+| `_count` | Positive integer | Maximum number of results per page |
+| `_sort` | Parameter name, optionally prefixed with `-` for descending | e.g., `_sort=birthdate`, `_sort=-date` |
+| `_summary` | `true`, `false`, `text`, `data`, `count` | Controls response verbosity |
+| `_format` | `json`, `xml`, `application/fhir+json`, `application/fhir+xml` | Response format |
+| `_include` | `ResourceType:searchParam` or `ResourceType:searchParam:targetType` | Include referenced resources |
+| `_revinclude` | `ResourceType:searchParam` | Include resources that reference the result |
+| `_elements` | Comma-separated element names | Return only specified elements |
+
+<Note>
+  Validation rules follow the HL7 FHIR R4 specification. Custom resource types or extended profiles may require [custom configuration](/reference/configuration) to avoid false validation errors.
+</Note>
